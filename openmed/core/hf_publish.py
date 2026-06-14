@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from openmed.core.model_card import DEFAULT_ARXIV, write_model_card
+
 
 DEFAULT_ORG = "OpenMed"
 DEFAULT_TOKEN_ENV = "HF_WRITE_TOKEN"
@@ -105,7 +107,7 @@ def build_manifest_row(
         "formats": [_manifest_format_name(format_name)],
         "canonical_labels": labels,
         "benchmark": {"dataset": None, "micro_f1": None, "recall": None},
-        "arxiv": None,
+        "arxiv": DEFAULT_ARXIV,
         "license": "apache-2.0",
         "reproducibility_hash": reproducibility_hash,
         "released": released,
@@ -171,6 +173,14 @@ def publish_artifact(
         version=version,
     )
     api = api or _load_hf_api()
+    row = build_manifest_row(
+        repo_id=repo_id,
+        source_model_id=source_model_id,
+        artifact_dir=artifact_dir,
+        format_name=format_name,
+        released=released,
+    )
+    write_model_card(artifact_dir / "README.md", row)
 
     skipped = False
     if skip_existing and _repo_exists(api, repo_id=repo_id, token=token):
@@ -191,13 +201,6 @@ def publish_artifact(
             commit_message=f"Publish {format_name} artifact",
         )
 
-    row = build_manifest_row(
-        repo_id=repo_id,
-        source_model_id=source_model_id,
-        artifact_dir=artifact_dir,
-        format_name=format_name,
-        released=released,
-    )
     if manifest_path is not None:
         append_manifest_row(manifest_path, row)
 
@@ -222,6 +225,8 @@ def artifact_sha256(path: str | Path) -> str:
 
     for file_path in paths:
         relative = file_path.relative_to(root).as_posix()
+        if relative == "README.md":
+            continue
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         with file_path.open("rb") as handle:
